@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "逆算パズル",
+  "short_name": "逆算パズル",
+  "lang": "ja",
+  "description": "式を動かして□をひとりに。20問タイムアタックと練習モード。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101d1b",
+  "theme_color": "#111f1d",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
