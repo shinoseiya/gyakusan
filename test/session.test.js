@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { children, formatEquation, solved } from '../src/ast.js';
+import { children, formatEquation, parseEquation, solved } from '../src/ast.js';
 import { difficulty, fixedSeed, followRoute, makeCourse, makePractice, practiceCategories } from '../src/problems.js';
 import { verifyProblem } from '../src/math.js';
 import { formatTime, Session } from '../src/session.js';
@@ -51,6 +51,7 @@ test('タイム計測、取り消し、操作ロック、全20問の進行', () 
   game.select('toggle', 'left');
   assert.ok(game.attempt('left').error);
   assert.equal(game.stats.mistakes, 1);
+  let feedbackTime = 0;
   for (const puzzle of course) {
     for (const [action, ...paths] of puzzle.route) {
       const ids = paths.map(([side, ...path]) => path.reduce((node, i) => children(node)[i].node, game.equation[side]).id);
@@ -58,6 +59,17 @@ test('タイム計測、取り消し、操作ロック、全20問の進行', () 
       assert.ok(result.equation, result.error);
       now += 250;
       game.settle(result);
+    }
+    if (game.phase === 'feedback') {
+      const elapsed = game.elapsed();
+      assert.ok(solved(game.equation));
+      assert.equal(game.attempt('swap'), null);
+      assert.equal(game.undo(), false);
+      now += 700;
+      feedbackTime += 700;
+      assert.equal(game.elapsed(), elapsed);
+      assert.ok(game.advance());
+      assert.equal(game.elapsed(), elapsed);
     }
   }
   assert.equal(game.phase, 'finished');
@@ -67,8 +79,25 @@ test('タイム計測、取り消し、操作ロック、全20問の進行', () 
   assert.equal(game.results[0].selections, 1);
   assert.equal(game.results.reduce((sum, result) => sum + result.ms, 0), game.elapsed());
   now += 1000;
-  assert.equal(game.elapsed(), now - 9000);
+  assert.equal(game.elapsed(), now - 9000 - feedbackTime);
   assert.equal(formatTime(62349.9), '01:02.34');
+});
+
+test('正解表示中に中断すると次の問題へ進まず、タイムは正解時点で止まる', () => {
+  let now = 0;
+  const equation = parseEquation('□+2=5');
+  const problem = { equation, source: formatEquation(equation), category: 'add', reference: 1 };
+  const game = new Session([problem, problem], () => now);
+  game.start();
+  now = 400;
+  const result = game.attempt('right', [equation.left.parts[1].node.id]);
+  game.settle(result);
+  now = 600;
+  game.abort();
+  assert.equal(game.phase, 'aborted');
+  assert.equal(game.elapsed(), 400);
+  assert.equal(game.advance(), false);
+  assert.equal(game.index, 0);
 });
 
 test('中断したセッションはクリアにならない', () => {

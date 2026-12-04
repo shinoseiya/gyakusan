@@ -12,6 +12,7 @@ export class Session {
     this.now = now;
     this.phase = 'countdown';
     this.results = [];
+    this.completedMs = 0;
     this.index = 0;
     this.load();
   }
@@ -26,12 +27,12 @@ export class Session {
   selectFresh() { this.selection = new Selection(blockIndex(this.equation)); }
   start() {
     if (this.phase !== 'countdown') return;
-    this.started = this.questionStarted = this.now();
+    this.questionStarted = this.now();
     this.phase = 'active';
   }
   elapsed() {
-    if (this.started === undefined) return 0;
-    return (this.ended ?? this.now()) - this.started;
+    if (this.phase === 'aborted') return this.abortedMs;
+    return this.completedMs + (this.phase === 'active' ? this.now() - this.questionStarted : 0);
   }
   select(method, id) {
     if (this.phase !== 'active' || this.waiting) return false;
@@ -57,17 +58,19 @@ export class Session {
     if (!this.waiting || this.phase !== 'active') return;
     this.waiting = false;
     if (!result.solved) return;
-    const now = this.now();
-    this.results.push({ ...this.stats, ms: now - this.questionStarted, source: this.problem.source,
+    const ms = this.now() - this.questionStarted;
+    this.completedMs += ms;
+    this.results.push({ ...this.stats, ms, source: this.problem.source,
       category: this.problem.category, reference: this.problem.reference });
-    if (this.index === this.problems.length - 1) {
-      this.ended = now;
-      this.phase = 'finished';
-      return;
-    }
+    this.phase = this.index === this.problems.length - 1 ? 'finished' : 'feedback';
+  }
+  advance() {
+    if (this.phase !== 'feedback') return false;
     this.index++;
     this.load();
-    this.questionStarted = now;
+    this.questionStarted = this.now();
+    this.phase = 'active';
+    return true;
   }
   undo() {
     if (this.phase !== 'active' || this.waiting || !this.undoStack.length) return false;
@@ -77,8 +80,8 @@ export class Session {
     return true;
   }
   abort() {
-    if (this.phase === 'active' || this.phase === 'countdown') {
-      this.ended = this.now();
+    if (['active', 'countdown', 'feedback'].includes(this.phase)) {
+      this.abortedMs = this.elapsed();
       this.phase = 'aborted';
     }
   }

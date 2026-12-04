@@ -88,6 +88,9 @@ legend { padding: 0; margin-bottom: 8px; }
 .motion-token.active { background: var(--acid); outline: 2px solid #5b7933; }
 .message { min-height: 1.45em; font-size: .875rem; color: var(--muted); line-height: 1.45; }
 .message.error { color: #ffb6ae; }
+.message.success { color: var(--acid); font-weight: 850; }
+.board.correct { outline: 2px solid var(--acid); }
+.board.correct button[aria-disabled="true"] { opacity: 1; }
 #home-message:empty { display: none; }
 .assist { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
 .assist button { padding-inline: 2px; font-size: clamp(.75rem, 2.9vw, .9rem); }

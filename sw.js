@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const prefix = `gyakusan:${scope.pathname}:`;
-const cacheName = `${prefix}1.0.0`;
+const cacheName = `${prefix}1.0.1`;
 const files = [
   'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app.js', 'src/ast.js', 'src/math.js', 'src/selection.js', 'src/transform.js',

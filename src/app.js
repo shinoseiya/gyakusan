@@ -13,6 +13,8 @@ let game = null;
 let runConfig;
 let countdownFrame = 0;
 let clockFrame = 0;
+let feedbackTimer = 0;
+const feedbackMs = 700;
 let installEvent;
 let drag;
 let cancelClickUntil = 0;
@@ -28,6 +30,7 @@ function home(focus = false) {
   game = null;
   cancelAnimationFrame(countdownFrame);
   cancelAnimationFrame(clockFrame);
+  clearTimeout(feedbackTimer);
   const practice = config.mode === 'practice';
   const courseKey = config.course === 'fixed' ? 'fixed' : config.course === 'random' ? 'random' : `seed:${config.seed.trim()}`;
   const record = best(history(), config.level, courseKey);
@@ -200,15 +203,34 @@ async function apply(action, ids, destination) {
   message('');
   await animate(main, before, result.animation, timing[runConfig.speed]).catch(() => {});
   if (session !== game || session.phase !== 'active') return;
-  const previous = game.index;
   session.settle(result);
   if (game.phase === 'finished') finish();
-  else if (game.index !== previous) {
-    gameScreen();
-    main.querySelector('#formula .token')?.focus({ preventScroll: true });
-  } else if (focus?.pick || focus?.action === 'swap') {
+  else if (game.phase === 'feedback') showCorrect(session);
+  else if (focus?.pick || focus?.action === 'swap') {
     (main.querySelector(`[data-pick="${focus.pick}"]`) ?? main.querySelector('.equals'))?.focus({ preventScroll: true });
   }
+}
+
+function showCorrect(session) {
+  cancelAnimationFrame(clockFrame);
+  main.querySelector('#clock').textContent = formatTime(session.elapsed());
+  main.querySelector('.board').classList.add('correct');
+  main.querySelector('#selection-label').textContent = '';
+  const status = main.querySelector('#message');
+  status.classList.add('success');
+  status.textContent = '✓ 正解！';
+  const progress = main.querySelector('.progress');
+  progress.setAttribute('aria-valuenow', String(session.index + 1));
+  progress.children[session.index].className = 'done';
+  for (const control of main.querySelectorAll('.board button, .assist button, .actions button')) {
+    control.setAttribute('aria-disabled', 'true');
+  }
+  feedbackTimer = setTimeout(() => {
+    if (game !== session || !session.advance()) return;
+    gameScreen();
+    if (!modal.open) main.querySelector('#formula .token')?.focus({ preventScroll: true });
+    tick();
+  }, feedbackMs);
 }
 
 const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
@@ -285,7 +307,7 @@ function dialog(title, content) {
   if (!modal.open) modal.showModal();
 }
 function leave() {
-  if (game && ['active', 'countdown'].includes(game.phase) && !runConfig.practice) {
+  if (game && ['active', 'countdown', 'feedback'].includes(game.phase) && !runConfig.practice) {
     dialog('タイムアタックを中断しますか？', `<p>ここまでのタイムは記録対象外になります。</p>
       <div class="actions">${button('続ける', 'close')}${button('中断する', 'abort', 'primary')}</div>`);
   } else {
