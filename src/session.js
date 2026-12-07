@@ -27,12 +27,15 @@ export class Session {
   selectFresh() { this.selection = new Selection(blockIndex(this.equation)); }
   start() {
     if (this.phase !== 'countdown') return;
-    this.questionStarted = this.now();
+    this.playStarted = this.questionStarted = this.now();
     this.phase = 'active';
   }
   elapsed() {
     if (this.phase === 'aborted') return this.abortedMs;
     return this.completedMs + (this.phase === 'active' ? this.now() - this.questionStarted : 0);
+  }
+  playElapsed() {
+    return this.playStarted === undefined ? 0 : (this.playFinished ?? this.now()) - this.playStarted;
   }
   select(method, id) {
     if (this.phase !== 'active' || this.waiting) return false;
@@ -58,11 +61,13 @@ export class Session {
     if (!this.waiting || this.phase !== 'active') return;
     this.waiting = false;
     if (!result.solved) return;
-    const ms = this.now() - this.questionStarted;
+    const now = this.now();
+    const ms = now - this.questionStarted;
     this.completedMs += ms;
     this.results.push({ ...this.stats, ms, source: this.problem.source,
       category: this.problem.category, reference: this.problem.reference });
     this.phase = this.index === this.problems.length - 1 ? 'finished' : 'feedback';
+    if (this.phase === 'finished') this.playFinished = now;
   }
   advance() {
     if (this.phase !== 'feedback') return false;
@@ -82,6 +87,7 @@ export class Session {
   abort() {
     if (['active', 'countdown', 'feedback'].includes(this.phase)) {
       this.abortedMs = this.elapsed();
+      this.playFinished = this.now();
       this.phase = 'aborted';
     }
   }

@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "code": "gyakusan",
+  "name": "逆算パズル",
+  "description": "数式を変形して□を求める20問タイムアタック",
+  "icon": "🧩",
+  "subject": "算数",
+  "grade": "小学生",
+  "difficulty": "初級・中級・上級",
+  "launch_url": "https://shinoseiya.github.io/gyakusan/",
+  "game_version": "1.0.0",
+  "sdk_version": "1.0.0",
+  "recognized": true,
+  "criteria": {
+    "min_questions": 20,
+    "min_seconds": 10,
+    "min_correct": 20,
+    "min_completed_units": 20,
+    "require_full_course": true,
+    "allowed_modes": ["time-attack"]
+  },
+  "sort_order": 30
+}

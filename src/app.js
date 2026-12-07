@@ -4,9 +4,13 @@ import { categories, difficulty, fixedSeed, makeCourse, makePractice, practiceCa
 import { escapeHTML as esc, formulaHTML, paintSelection } from './render.js';
 import { formatTime, Session } from './session.js';
 import { best, history, save } from './storage.js';
+import { bbsOrigin, createNakamaIntegration } from '../integration/adapter.js';
 
 const main = document.querySelector('#main');
 const modal = document.querySelector('#dialog');
+const nakama = createNakamaIntegration();
+const bbsReturn = nakama.returnUrl ?? (nakama.launchError ? bbsOrigin + '/' : null);
+document.querySelector('header [data-action="nakama-return"]').hidden = !bbsReturn;
 const config = { mode: 'attack', level: 'medium', course: 'fixed', seed: '', category: 'add', speed: 'standard' };
 let page = 'home';
 let game = null;
@@ -24,6 +28,22 @@ const button = (label, action, style = 'quiet', extra = '') =>
 const options = (values, current) => Object.entries(values).map(([key, label]) =>
   `<option value="${key}"${key === current ? ' selected' : ''}>${label}</option>`).join('');
 const focusHeading = () => main.querySelector('h1')?.focus({ preventScroll: true });
+
+function nakamaHomeStatus() {
+  if (!bbsReturn) return '';
+  const message = nakama.play === 'blocked'
+    ? (nakama.launchError ? '連携情報が無効です。なかまひろばから開き直してください。' :
+      '連携を開始できませんでした。なかまひろばから開き直してください。')
+    : config.mode === 'practice' ? '練習モードは報酬対象外です。'
+    : nakama.play === 'ready' ? 'この起動での最初のタイムアタックが報酬対象です。'
+    : nakama.play === 'starting' ? 'なかまひろばに接続しています…'
+    : 'ここからのプレイは報酬対象外です。報酬対象として遊ぶには、なかまひろばから開き直してください。';
+  return `<section class="card stack" aria-label="なかまひろば連携">
+    <p role="status">${message}</p>
+    ${nakama.play === 'blocked' ? button('報酬なしで遊ぶ', 'nakama-local') : ''}
+    <div id="nakama-home-report"></div>
+  </section>`;
+}
 
 function home(focus = false) {
   page = 'home';
@@ -47,6 +67,7 @@ function home(focus = false) {
     ${button('タイムアタック', 'mode', '', `data-value="attack" aria-pressed="${!practice}"`)}
     ${button('練習モード', 'mode', '', `data-value="practice" aria-pressed="${practice}"`)}
   </nav>
+  ${nakamaHomeStatus()}
   <section class="card stack" aria-label="ゲーム設定">
     ${practice ? `<div class="two-up">
       <label class="control-field">問題分類<select name="category">${options(Object.fromEntries(practiceCategories.map(key => [key, categories[key]])), config.category)}</select></label>
@@ -61,17 +82,20 @@ function home(focus = false) {
         `<div class="control-field"><label>自己ベスト</label><span class="note">${Number.isFinite(record) ? formatTime(record) : '記録なし'}</span></div>`}
     </div>
     <p class="message" id="home-message" role="status"></p>
-    ${button('20問をスタート', 'start', 'primary')}`}
+    ${button('20問をスタート', 'start', 'primary', nakama.play === 'blocked' ? 'disabled' : '')}`}
   </section>
   <div class="flex">
     ${button('プレイ履歴', 'history', 'link')}
     ${button('ホーム画面に追加', 'install', 'link')}
   </div>`;
+  refreshNakamaReport();
   if (focus) focusHeading();
 }
 
-function start() {
+async function start() {
+  if (nakama.play === 'starting') return;
   const practice = config.mode === 'practice';
+  if (!practice && nakama.play === 'blocked') return;
   if (!practice && config.course === 'seed' && !config.seed.trim()) {
     document.querySelector('#home-message').textContent = 'シードを入力してください。';
     main.querySelector('input').focus();
@@ -79,6 +103,19 @@ function start() {
   }
   const seed = practice || config.course === 'random' ? randomSeed() : config.course === 'fixed' ? fixedSeed : config.seed.trim();
   const course = config.course === 'seed' ? `seed:${seed}` : config.course;
+  if (!practice && nakama.play === 'ready') {
+    const pending = nakama.start();
+    home();
+    for (const control of main.querySelectorAll('button, select, input')) control.disabled = true;
+    const linked = await pending;
+    if (!linked) {
+      if (page === 'home') {
+        home();
+        main.querySelector('[data-action="nakama-local"]')?.focus();
+      }
+      return;
+    }
+  }
   runConfig = { practice, seed, course, level: config.level, category: config.category, speed: practice ? config.speed : 'standard' };
   game = new Session(practice ? [makePractice(config.category, seed)] : makeCourse(config.level, seed));
   page = 'game';
@@ -247,15 +284,20 @@ function finish() {
       <div class="gamebar">${categories[q.category]} · 練習モード</div>
       <div class="paper finished"><h1 tabindex="-1">クリア！</h1><div class="formula">${esc(formatEquation(game.equation))}</div></div>
       <dl class="stats">${stat('変形手数', q.steps)}${stat('操作ミス', q.mistakes)}${stat('一手戻す', q.undos)}</dl>
+      ${nakama.launched ? '<p class="note">練習モードは報酬対象外です。</p>' : ''}
       ${button('同じ分類で次の問題', 'start', 'primary')}${button('モード選択に戻る', 'home')}
     </section>`;
     focusHeading();
     return;
   }
   const run = { ...runConfig, ms: game.elapsed(), questions: game.results, date: new Date().toISOString() };
-  showResult(run, save(run));
+  const record = save(run);
+  const linked = nakama.play === 'active';
+  const sending = linked ? nakama.complete(run, game.playElapsed()) : null;
+  showResult(run, record, linked ? 'linked' : 'local');
+  sending?.then(refreshNakamaReport);
 }
-function showResult(run, record) {
+function showResult(run, record, origin = 'history') {
   page = 'result';
   const questions = run.questions;
   const byType = new Map();
@@ -276,6 +318,11 @@ function showResult(run, record) {
     <p class="note">シード　${esc(run.seed)}</p>
     ${record.stored === false ? '<p class="message error">端末に成績を保存できませんでした。</p>' : ''}
     </div>
+    ${nakama.launched && origin !== 'history' ? `<section class="card stack" aria-label="なかまひろば連携">
+      <h2>なかまひろば連携</h2>
+      ${origin === 'linked' ? '<div id="nakama-result" aria-live="polite"></div>' : '<p>このプレイは報酬対象外です。</p>'}
+      ${button('なかまひろばに戻る', 'nakama-return')}
+    </section>` : ''}
     <details class="card" open><summary>問題分類ごとの成績</summary><div class="table-wrap"><table>
       <thead><tr><th>分類</th><th>平均時間</th><th>操作ミス</th></tr></thead><tbody>
       ${[...byType].map(([key, rows]) => `<tr><td>${categories[key]}</td><td>${formatTime(total(rows, 'ms') / rows.length)}</td><td>${total(rows, 'mistakes')}</td></tr>`).join('')}
@@ -286,8 +333,58 @@ function showResult(run, record) {
       </tbody></table></div></details>
     <div class="actions">${button('モード選択に戻る', 'home', 'primary')}${button('プレイ履歴', 'history')}</div>
   </section>`;
+  refreshNakamaReport();
   window.scrollTo(0, 0);
   focusHeading();
+}
+
+function refreshNakamaReport() {
+  const panel = main.querySelector('#nakama-result');
+  const homeReport = main.querySelector('#nakama-home-report');
+  if (homeReport) {
+    homeReport.hidden = !['sending', 'retryable'].includes(nakama.report);
+    homeReport.innerHTML = nakama.report === 'retryable'
+      ? '<p>先ほどの学習結果を送信できませんでした。</p>' + button('学習結果を再送する', 'nakama-retry')
+      : '<p role="status">先ほどの学習結果を送信中です…</p>';
+  }
+  if (!panel) return;
+  const text = {
+    idle: '学習結果を準備しています。',
+    sending: '学習結果を送信中です…',
+    accepted: '学習結果を受け付けました。',
+    retryable: '学習結果を送信できませんでした。再送できます。',
+    rejected: '学習結果を送信できませんでした。なかまひろばから開き直してください。',
+    'invalid-result': '報告できる時間またはデータの上限を超えたため、学習結果を送信できません。'
+  };
+  const receipt = nakama.receipt;
+  const badge = value => value === true ? '達成' : value === false ? '未達成' : '情報なし';
+  const mission = receipt?.mission;
+  const stamp = receipt?.reward;
+  const missionCount = Number.isSafeInteger(mission?.completed) && Number.isSafeInteger(mission?.required)
+    ? `${mission.completed}／${mission.required}種類` : '情報なし';
+  const stampStatus = stamp?.newly_unlocked === true ? '今回解禁' :
+    stamp?.unlocked === true ? '解禁済み' : stamp?.unlocked === false ? '未解禁' : '情報なし';
+  panel.innerHTML = `<div class="stack">
+    <p>${text[nakama.report]}</p>
+    ${nakama.testPlay ? '<p class="note">テストプレイのため、なかまひろばの学習記録・報酬は付与されません。</p>' : ''}
+    ${nakama.report === 'accepted' ? `<dl class="stats">
+      ${stat('今日のチャレンジ', missionCount)}
+      ${stat('完了条件', badge(receipt.criteria_met))}
+      ${stat('報酬対象', receipt.reward_eligible === true ? '対象' : receipt.reward_eligible === false ? '対象外' : '情報なし')}
+      ${stat('限定スタンプ', stampStatus)}
+    </dl>` : ''}
+    ${nakama.report === 'retryable' ? button('学習結果を再送する', 'nakama-retry') : ''}
+  </div>`;
+}
+
+function returnToBbs() {
+  if (!bbsReturn) return;
+  if (['sending', 'retryable'].includes(nakama.report) || ['starting', 'active'].includes(nakama.play)) {
+    dialog('なかまひろばに戻りますか？', `<p>プレイ中または未送信の結果は、戻ると失われることがあります。</p>
+      <div class="actions">${button('ゲームに残る', 'close')}${button('なかまひろばに戻る', 'nakama-return-confirm', 'primary')}</div>`);
+    return;
+  }
+  location.assign(bbsReturn);
 }
 
 function historyScreen() {
@@ -320,6 +417,7 @@ document.addEventListener('click', event => {
   const target = event.target.closest('button');
   if (!target || target.getAttribute('aria-disabled') === 'true') return;
   const { action, value, pick } = target.dataset;
+  if (nakama.play === 'starting' && !['nakama-return', 'nakama-return-confirm', 'close'].includes(action)) return;
   if (pick) {
     if (performance.now() > cancelClickUntil && game?.select('toggle', pick)) { updateSelection(); message(''); }
     return;
@@ -333,7 +431,16 @@ document.addEventListener('click', event => {
       break;
     case 'start': start(); break;
     case 'home': leave(); break;
-    case 'abort': modal.close(); game?.abort(); home(true); break;
+    case 'abort': modal.close(); game?.abort(); nakama.abandon(); home(true); break;
+    case 'nakama-local': nakama.continueLocally(); home(true); break;
+    case 'nakama-return': returnToBbs(); break;
+    case 'nakama-return-confirm': location.assign(bbsReturn); break;
+    case 'nakama-retry': {
+      const sending = nakama.retry();
+      refreshNakamaReport();
+      sending?.then(refreshNakamaReport);
+      break;
+    }
     case 'close': modal.close(); break;
     case 'gather-choice': modal.close(); apply(value); break;
     case 'history': historyScreen(); break;
@@ -415,6 +522,7 @@ function endDrag(event) {
 document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installEvent = event; });
+window.addEventListener('pagehide', () => nakama.abandon());
 home();
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {

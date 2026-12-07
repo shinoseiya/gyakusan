@@ -1,10 +1,11 @@
 const scope = new URL(self.registration.scope);
 const prefix = `gyakusan:${scope.pathname}:`;
-const cacheName = `${prefix}1.0.1`;
+const cacheName = `${prefix}1.0.2`;
 const files = [
   'index.html', 'style.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'src/app.js', 'src/ast.js', 'src/math.js', 'src/selection.js', 'src/transform.js',
-  'src/problems.js', 'src/session.js', 'src/storage.js', 'src/render.js', 'src/animation.js'
+  'src/problems.js', 'src/session.js', 'src/storage.js', 'src/render.js', 'src/animation.js',
+  'integration/nakama-sdk.js', 'integration/adapter.js', 'integration/game.json'
 ];
 const url = file => new URL(file, scope).href;
 
