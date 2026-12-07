@@ -10,6 +10,7 @@ test('サービスワーカーがサブディレクトリをキャッシュし�
   const registeredCache = new Map();
   const cached = new Set();
   let claimed = false;
+  let stalePage = true;
   const cache = {
     async addAll(list) {
       for (const request of list) {
@@ -21,7 +22,10 @@ test('サービスワーカーがサブディレクトリをキャッシュし�
     },
     async match(key) {
       const url = typeof key === 'string' ? key : key.url;
-      if (cached.has(url)) return { url };
+      if (cached.has(url)) return {
+        url,
+        text: () => stalePage ? '<script src="./src/app.js"></script>' : readFile(new URL('index.html', base), 'utf8')
+      };
       return undefined;
     }
   };
@@ -41,11 +45,21 @@ test('サービスワーカーがサブディレクトリをキャッシュし�
     events.get(name)({ request, waitUntil: set, respondWith: set });
     return promised;
   }
+  await assert.rejects(run('install'), /different release/);
+  assert.equal(claimed, false);
+  stalePage = false;
   await run('install');
   await run('activate');
   assert.ok(claimed);
   assert.equal((await run('fetch', { url: scope, mode: 'navigate', method: 'GET' })).url, scope + 'index.html');
-  assert.equal((await run('fetch', { url: scope + 'src/app.js', method: 'GET' })).url, scope + 'src/app.js');
+  const html = await readFile(new URL('index.html', base), 'utf8');
+  const script = html.match(/src="\.\/(src\/app\.js\?[^"]+)"/)[1];
+  const style = html.match(/href="\.\/(style\.css\?[^"]+)"/)[1];
+  const app = await readFile(new URL(script, base), 'utf8');
+  const adapter = app.match(/\.\.\/(integration\/adapter\.js\?[^']+)'/)[1];
+  for (const asset of [script, style, adapter, 'integration/nakama-sdk.js']) {
+    assert.equal((await run('fetch', { url: scope + asset, method: 'GET' })).url, scope + asset);
+  }
   const manifest = JSON.parse(await readFile(new URL('manifest.webmanifest', base), 'utf8'));
   assert.equal(new URL(manifest.start_url, scope).href, scope);
   for (const icon of manifest.icons) {

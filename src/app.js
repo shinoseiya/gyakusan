@@ -4,12 +4,12 @@ import { categories, difficulty, fixedSeed, makeCourse, makePractice, practiceCa
 import { escapeHTML as esc, formulaHTML, paintSelection } from './render.js';
 import { formatTime, Session } from './session.js';
 import { best, history, save } from './storage.js';
-import { bbsOrigin, createNakamaIntegration } from '../integration/adapter.js';
+import { createNakamaIntegration, hasBbsLaunch } from '../integration/adapter.js?v=1.0.3';
 
 const main = document.querySelector('#main');
 const modal = document.querySelector('#dialog');
 const nakama = createNakamaIntegration();
-const bbsReturn = nakama.returnUrl ?? (nakama.launchError ? bbsOrigin + '/' : null);
+const bbsReturn = nakama.returnUrl;
 document.querySelector('header [data-action="nakama-return"]').hidden = !bbsReturn;
 const config = { mode: 'attack', level: 'medium', course: 'fixed', seed: '', category: 'add', speed: 'standard' };
 let page = 'home';
@@ -31,16 +31,16 @@ const focusHeading = () => main.querySelector('h1')?.focus({ preventScroll: true
 
 function nakamaHomeStatus() {
   if (!bbsReturn) return '';
-  const message = nakama.play === 'blocked'
-    ? (nakama.launchError ? '連携情報が無効です。なかまひろばから開き直してください。' :
+  const message = nakama.session === 'start-error'
+    ? (nakama.launch === 'invalid' ? '連携情報が無効です。なかまひろばから開き直してください。' :
       '連携を開始できませんでした。なかまひろばから開き直してください。')
     : config.mode === 'practice' ? '練習モードは報酬対象外です。'
-    : nakama.play === 'ready' ? 'この起動での最初のタイムアタックが報酬対象です。'
-    : nakama.play === 'starting' ? 'なかまひろばに接続しています…'
+    : nakama.session === 'ready' ? 'この起動での最初のタイムアタックが報酬対象です。'
+    : nakama.session === 'starting' ? 'なかまひろばに接続しています…'
     : 'ここからのプレイは報酬対象外です。報酬対象として遊ぶには、なかまひろばから開き直してください。';
   return `<section class="card stack" aria-label="なかまひろば連携">
     <p role="status">${message}</p>
-    ${nakama.play === 'blocked' ? button('報酬なしで遊ぶ', 'nakama-local') : ''}
+    ${nakama.session === 'start-error' ? button('報酬なしで遊ぶ', 'nakama-local') : ''}
     <div id="nakama-home-report"></div>
   </section>`;
 }
@@ -82,7 +82,7 @@ function home(focus = false) {
         `<div class="control-field"><label>自己ベスト</label><span class="note">${Number.isFinite(record) ? formatTime(record) : '記録なし'}</span></div>`}
     </div>
     <p class="message" id="home-message" role="status"></p>
-    ${button('20問をスタート', 'start', 'primary', nakama.play === 'blocked' ? 'disabled' : '')}`}
+    ${button('20問をスタート', 'start', 'primary', nakama.session === 'start-error' ? 'disabled' : '')}`}
   </section>
   <div class="flex">
     ${button('プレイ履歴', 'history', 'link')}
@@ -93,9 +93,9 @@ function home(focus = false) {
 }
 
 async function start() {
-  if (nakama.play === 'starting') return;
+  if (nakama.session === 'starting') return;
   const practice = config.mode === 'practice';
-  if (!practice && nakama.play === 'blocked') return;
+  if (!practice && nakama.session === 'start-error') return;
   if (!practice && config.course === 'seed' && !config.seed.trim()) {
     document.querySelector('#home-message').textContent = 'シードを入力してください。';
     main.querySelector('input').focus();
@@ -103,7 +103,7 @@ async function start() {
   }
   const seed = practice || config.course === 'random' ? randomSeed() : config.course === 'fixed' ? fixedSeed : config.seed.trim();
   const course = config.course === 'seed' ? `seed:${seed}` : config.course;
-  if (!practice && nakama.play === 'ready') {
+  if (!practice && nakama.session === 'ready') {
     const pending = nakama.start();
     home();
     for (const control of main.querySelectorAll('button, select, input')) control.disabled = true;
@@ -274,6 +274,7 @@ const stat = (label, value) => `<div><dt>${label}</dt><dd>${value}</dd></div>`;
 const total = (questions, key) => questions.reduce((sum, q) => sum + q[key], 0);
 const courseLabel = course => course === 'fixed' ? '固定コース' : course === 'random' ? 'ランダムコース' : 'シード指定';
 const signed = (number, render = v => v) => `${number > 0 ? '＋' : number < 0 ? '−' : '±'}${render(Math.abs(number))}`;
+const resultReturn = () => bbsReturn ? button('なかまひろばに戻る', 'nakama-return', 'primary') : '';
 function finish() {
   cancelAnimationFrame(clockFrame);
   if (modal.open) modal.close();
@@ -284,15 +285,16 @@ function finish() {
       <div class="gamebar">${categories[q.category]} · 練習モード</div>
       <div class="paper finished"><h1 tabindex="-1">クリア！</h1><div class="formula">${esc(formatEquation(game.equation))}</div></div>
       <dl class="stats">${stat('変形手数', q.steps)}${stat('操作ミス', q.mistakes)}${stat('一手戻す', q.undos)}</dl>
-      ${nakama.launched ? '<p class="note">練習モードは報酬対象外です。</p>' : ''}
-      ${button('同じ分類で次の問題', 'start', 'primary')}${button('モード選択に戻る', 'home')}
+      ${bbsReturn ? '<p class="note">練習モードは報酬対象外です。</p>' : ''}
+      ${resultReturn()}
+      ${button('同じ分類で次の問題', 'start', bbsReturn ? 'quiet' : 'primary')}${button('モード選択に戻る', 'home')}
     </section>`;
     focusHeading();
     return;
   }
   const run = { ...runConfig, ms: game.elapsed(), questions: game.results, date: new Date().toISOString() };
   const record = save(run);
-  const linked = nakama.play === 'active';
+  const linked = nakama.session === 'started';
   const sending = linked ? nakama.complete(run, game.playElapsed()) : null;
   showResult(run, record, linked ? 'linked' : 'local');
   sending?.then(refreshNakamaReport);
@@ -309,6 +311,7 @@ function showResult(run, record, origin = 'history') {
   main.innerHTML = `<section class="results stack">
     <p class="note">${difficulty[run.level]?.label ?? ''} · ${courseLabel(run.course)}</p>
     <h1 tabindex="-1">20問クリア！</h1>
+    ${resultReturn()}
     <div class="card stack"><div class="clock">${formatTime(run.ms)}</div>
     <dl class="stats">
       ${stat('自己ベスト', formatTime(record.best))}${stat('記録との差', delta)}${stat('平均クリア時間', formatTime(run.ms / questions.length))}
@@ -318,10 +321,9 @@ function showResult(run, record, origin = 'history') {
     <p class="note">シード　${esc(run.seed)}</p>
     ${record.stored === false ? '<p class="message error">端末に成績を保存できませんでした。</p>' : ''}
     </div>
-    ${nakama.launched && origin !== 'history' ? `<section class="card stack" aria-label="なかまひろば連携">
+    ${bbsReturn && origin !== 'history' ? `<section class="card stack" aria-label="なかまひろば連携">
       <h2>なかまひろば連携</h2>
       ${origin === 'linked' ? '<div id="nakama-result" aria-live="polite"></div>' : '<p>このプレイは報酬対象外です。</p>'}
-      ${button('なかまひろばに戻る', 'nakama-return')}
     </section>` : ''}
     <details class="card" open><summary>問題分類ごとの成績</summary><div class="table-wrap"><table>
       <thead><tr><th>分類</th><th>平均時間</th><th>操作ミス</th></tr></thead><tbody>
@@ -331,7 +333,7 @@ function showResult(run, record, origin = 'history') {
       <thead><tr><th>問</th><th>出題</th><th>時間</th><th>手数</th><th>参考手順</th></tr></thead><tbody>
       ${questions.map((q, i) => `<tr><td>${i + 1}</td><td>${esc(q.source)}</td><td>${formatTime(q.ms)}</td><td>${q.steps}</td><td>${q.reference}（差 ${signed(q.steps - q.reference)}）</td></tr>`).join('')}
       </tbody></table></div></details>
-    <div class="actions">${button('モード選択に戻る', 'home', 'primary')}${button('プレイ履歴', 'history')}</div>
+    <div class="actions">${button('モード選択に戻る', 'home', bbsReturn ? 'quiet' : 'primary')}${button('プレイ履歴', 'history')}</div>
   </section>`;
   refreshNakamaReport();
   window.scrollTo(0, 0);
@@ -342,8 +344,8 @@ function refreshNakamaReport() {
   const panel = main.querySelector('#nakama-result');
   const homeReport = main.querySelector('#nakama-home-report');
   if (homeReport) {
-    homeReport.hidden = !['sending', 'retryable'].includes(nakama.report);
-    homeReport.innerHTML = nakama.report === 'retryable'
+    homeReport.hidden = !nakama.pending;
+    homeReport.innerHTML = nakama.reportState === 'retryable'
       ? '<p>先ほどの学習結果を送信できませんでした。</p>' + button('学習結果を再送する', 'nakama-retry')
       : '<p role="status">先ほどの学習結果を送信中です…</p>';
   }
@@ -351,10 +353,10 @@ function refreshNakamaReport() {
   const text = {
     idle: '学習結果を準備しています。',
     sending: '学習結果を送信中です…',
-    accepted: '学習結果を受け付けました。',
+    sent: '学習結果を受け付けました。',
     retryable: '学習結果を送信できませんでした。再送できます。',
-    rejected: '学習結果を送信できませんでした。なかまひろばから開き直してください。',
-    'invalid-result': '報告できる時間またはデータの上限を超えたため、学習結果を送信できません。'
+    expired: '連携セッションの有効期限が切れました。なかまひろばから開き直してください。',
+    failed: '学習結果を送信できませんでした。なかまひろばから開き直してください。'
   };
   const receipt = nakama.receipt;
   const badge = value => value === true ? '達成' : value === false ? '未達成' : '情報なし';
@@ -365,26 +367,29 @@ function refreshNakamaReport() {
   const stampStatus = stamp?.newly_unlocked === true ? '今回解禁' :
     stamp?.unlocked === true ? '解禁済み' : stamp?.unlocked === false ? '未解禁' : '情報なし';
   panel.innerHTML = `<div class="stack">
-    <p>${text[nakama.report]}</p>
+    <p>${text[nakama.reportState]}</p>
     ${nakama.testPlay ? '<p class="note">テストプレイのため、なかまひろばの学習記録・報酬は付与されません。</p>' : ''}
-    ${nakama.report === 'accepted' ? `<dl class="stats">
+    ${nakama.reportState === 'sent' ? `<dl class="stats">
       ${stat('今日のチャレンジ', missionCount)}
       ${stat('完了条件', badge(receipt.criteria_met))}
       ${stat('報酬対象', receipt.reward_eligible === true ? '対象' : receipt.reward_eligible === false ? '対象外' : '情報なし')}
       ${stat('限定スタンプ', stampStatus)}
     </dl>` : ''}
-    ${nakama.report === 'retryable' ? button('学習結果を再送する', 'nakama-retry') : ''}
+    ${nakama.reportState === 'retryable' ? button('学習結果を再送する', 'nakama-retry') : ''}
   </div>`;
 }
 
+function navigateToBbs() {
+  if (bbsReturn) location.assign(bbsReturn);
+}
 function returnToBbs() {
   if (!bbsReturn) return;
-  if (['sending', 'retryable'].includes(nakama.report) || ['starting', 'active'].includes(nakama.play)) {
+  if (nakama.pending || ['starting', 'started'].includes(nakama.session)) {
     dialog('なかまひろばに戻りますか？', `<p>プレイ中または未送信の結果は、戻ると失われることがあります。</p>
       <div class="actions">${button('ゲームに残る', 'close')}${button('なかまひろばに戻る', 'nakama-return-confirm', 'primary')}</div>`);
     return;
   }
-  location.assign(bbsReturn);
+  navigateToBbs();
 }
 
 function historyScreen() {
@@ -396,7 +401,8 @@ function historyScreen() {
     <p class="note">${esc(new Date(run.date).toLocaleString('ja-JP'))}</p></div>
     ${button(formatTime(run.ms), 'record', 'quiet', `data-value="${i}"`)}
   </div>`).join('') : '<p>まだタイムアタックの記録がありません。</p>'}</div>
-  ${button('モード選択に戻る', 'home', 'primary')}</section>`;
+  ${resultReturn()}
+  ${button('モード選択に戻る', 'home', bbsReturn ? 'quiet' : 'primary')}</section>`;
   focusHeading();
 }
 function dialog(title, content) {
@@ -417,7 +423,7 @@ document.addEventListener('click', event => {
   const target = event.target.closest('button');
   if (!target || target.getAttribute('aria-disabled') === 'true') return;
   const { action, value, pick } = target.dataset;
-  if (nakama.play === 'starting' && !['nakama-return', 'nakama-return-confirm', 'close'].includes(action)) return;
+  if (nakama.session === 'starting' && !['nakama-return', 'nakama-return-confirm', 'close'].includes(action)) return;
   if (pick) {
     if (performance.now() > cancelClickUntil && game?.select('toggle', pick)) { updateSelection(); message(''); }
     return;
@@ -434,7 +440,7 @@ document.addEventListener('click', event => {
     case 'abort': modal.close(); game?.abort(); nakama.abandon(); home(true); break;
     case 'nakama-local': nakama.continueLocally(); home(true); break;
     case 'nakama-return': returnToBbs(); break;
-    case 'nakama-return-confirm': location.assign(bbsReturn); break;
+    case 'nakama-return-confirm': navigateToBbs(); break;
     case 'nakama-retry': {
       const sending = nakama.retry();
       refreshNakamaReport();
@@ -523,9 +529,13 @@ document.addEventListener('pointerup', endDrag);
 document.addEventListener('pointercancel', endDrag);
 window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installEvent = event; });
 window.addEventListener('pagehide', () => nakama.abandon());
+window.addEventListener('hashchange', () => {
+  // The browser can deliver a new BBS launch to an already open game document.
+  if (hasBbsLaunch(location.hash)) location.reload();
+});
 home();
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').then(() => navigator.serviceWorker.ready).then(() => {
+  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(() => navigator.serviceWorker.ready).then(() => {
     document.querySelector('#pwa-status').textContent = 'オフラインでプレイ可能';
   }).catch(() => {});
 }
