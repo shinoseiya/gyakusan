@@ -52,6 +52,10 @@ test('サービスワーカーがサブディレクトリをキャッシュし�
   await run('activate');
   assert.ok(claimed);
   assert.equal((await run('fetch', { url: scope, mode: 'navigate', method: 'GET' })).url, scope + 'index.html');
+  assert.equal((await run('fetch', { url: scope + 'index.html', mode: 'navigate', method: 'GET' })).url, scope + 'index.html');
+  const registration = new URL('integration/game.json', scope).href;
+  assert.equal((await run('fetch', { url: registration, mode: 'navigate', method: 'GET' })).url, registration);
+  assert.equal(run('fetch', { url: scope + 'unknown', mode: 'navigate', method: 'GET' }), undefined);
   const html = await readFile(new URL('index.html', base), 'utf8');
   const script = html.match(/src="\.\/(src\/app\.js\?[^"]+)"/)[1];
   const style = html.match(/href="\.\/(style\.css\?[^"]+)"/)[1];

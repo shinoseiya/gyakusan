@@ -4,7 +4,7 @@ import { categories, difficulty, fixedSeed, makeCourse, makePractice, practiceCa
 import { escapeHTML as esc, formulaHTML, paintSelection } from './render.js';
 import { formatTime, Session } from './session.js';
 import { best, history, save } from './storage.js';
-import { createNakamaIntegration, hasBbsLaunch } from '../integration/adapter.js?v=1.0.3';
+import { createNakamaIntegration, hasBbsLaunch } from '../integration/adapter.js?v=1.0.4';
 
 const main = document.querySelector('#main');
 const modal = document.querySelector('#dialog');

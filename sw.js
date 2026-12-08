@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const prefix = `gyakusan:${scope.pathname}:`;
-const release = '1.0.3';
+const release = '1.0.4';
 const cacheName = prefix + release;
 const entry = 'src/app.js?v=' + release;
 const files = [
@@ -33,7 +33,7 @@ self.addEventListener('fetch', event => {
   const request = event.request;
   const address = new URL(request.url);
   if (request.method !== 'GET' || address.origin !== scope.origin || !address.pathname.startsWith(scope.pathname)) return;
-  if (request.mode === 'navigate') {
+  if (request.mode === 'navigate' && (address.pathname === scope.pathname || address.pathname === url('index.html').slice(scope.origin.length))) {
     event.respondWith(caches.open(cacheName).then(async cache => await cache.match(url('index.html')) ?? fetch(request)));
   } else if (files.some(file => url(file) === request.url)) {
     event.respondWith(caches.open(cacheName).then(async cache => await cache.match(request) ?? fetch(request)));
