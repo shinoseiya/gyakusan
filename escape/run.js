@@ -42,6 +42,12 @@ export class EscapeRun{
       this.ended=this.now();this.phase='aborted';
     }
   }
+  restartLesson(){
+    if(this.config.mode!=='tutorial'||this.phase!=='active')return false;
+    this.gate=new Gate(this.problems[this.index]);
+    this.gateStarted=this.now();
+    return true;
+  }
   record(){
     const partial=['failed','aborted'].includes(this.phase)&&this.results.length===this.index&&this.started!==undefined
       ?{number:this.gate.problem.number,type:this.gate.problem.template,ms:Math.max(0,this.ended-this.gateStarted),...this.gate.stats}:null;
@@ -61,6 +67,7 @@ export function records(storage){
 }
 export const recordKey=r=>JSON.stringify([r.mode,r.level,r.mode==='escape'?r.time:'unlimited',r.mode==='practice'?r.type:null,r.seed,r.version,r.profile]);
 export function saveEscape(record,storage){
+  if(record.mode==='tutorial')return {best:Infinity,previous:Infinity,stored:false};
   const runs=records(storage);
   const best=runs.filter(r=>r.outcome==='success'&&recordKey(r)===recordKey(record)).reduce((v,r)=>Math.min(v,r.ms),Infinity);
   let stored=false;

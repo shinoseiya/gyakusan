@@ -9,6 +9,7 @@ import { EscapeRun, records, saveEscape } from './run.js';
 import { definition, row, isZero } from './algebra.js';
 import { rules } from './gate.js';
 import { sceneHTML, image, preload, sound } from './scene.js';
+import { makeTutorialCourse, tutorialStep, tutorialCue } from './tutorial.js';
 
 const root=document.querySelector('#escapeApp'), dialog=document.querySelector('#choiceDialog');
 function isLegacyLaunch(hash){
@@ -36,12 +37,13 @@ const playSound=kind=>sound(kind,config.audio,config.volume);
 const persist=()=>{try{localStorage.setItem('equation-escape.settings.v1',JSON.stringify(config));}catch{}};
 const active=()=>screen==='game'&&run?.phase==='active'&&!busy;
 const currentGate=()=>run?.gate;
+const isTutorial=()=>run?.config.mode==='tutorial';
 const selectOptions=(label,name,values)=>`<label class="field"><span>${label}</span><select name="${name}">${opts(values,config[name])}</select></label>`;
 function home(){
   cancelAnimationFrame(frame);clearTimeout(outcomeTimer);stopHold();
   screen='home';run=null;selection=whole=keySource=null;busy=false;
   root.innerHTML=`<div class="landing">
-    <header class="landing-header">${b('遊びかた','help','quiet')}${b(config.audio?'音声 ON':'音声 OFF','audio','quiet')}</header>
+    <header class="landing-header">${b('操作チュートリアル','tutorial','tutorial-entry')}${b(config.audio?'音声 ON':'音声 OFF','audio','quiet')}</header>
     <section class="hero-scene"><img src="${image('bg_corridor')}" alt="地下施設への入口">
       <div class="hero-content"><p class="kicker">地下研究施設・緊急脱出</p><h1>EQUATION<br><em>ESCAPE</em></h1><p>数式迷宮からの脱出</p><div class="hero-rule">20の門を、数式変形で開錠せよ。</div></div>
     </section>
@@ -55,7 +57,7 @@ function home(){
         ${selectOptions('音量','volume',{'0.25':'小','0.5':'中','1':'大'})}
       </div>
       ${b(config.mode==='practice'?'練習を開始':'施設に侵入する','start','primary launch')}
-      ${b('プレイ履歴','history','quiet')}
+      <div class="landing-links">${b('プレイ履歴','history','quiet')}${b('操作ガイド','help','quiet')}</div>
       <details class="advanced-settings"><summary>演出の設定</summary>${selectOptions('変形・開扉速度','profile',{standard:'標準',slow:'ゆっくり'})}</details>
     </section></div>`;
 }
@@ -70,21 +72,30 @@ function start(){
   playSound('start');renderGame();tick();
 }
 function gameNumber(){return currentGate().problem.number;}
+function sceneNumber(){return currentGate().problem.scene??gameNumber();}
+function startTutorial(){
+  if(screen==='game')return;
+  stopHold();
+  run=new EscapeRun(makeTutorialCourse(),{mode:'tutorial',level:'easy',time:'easy',seed:'tutorial-v1',profile:config.profile});
+  screen='game';selection=whole=keySource=null;busy=false;warning=0;
+  run.start();playSound('start');renderGame();tick();
+}
 function displayTime(){
   if(run.phase==='countdown')return Math.ceil(Math.max(0,run.countdownAt-run.now())/1000);
   return formatTime(run.config.mode==='escape'?run.remaining():run.elapsed());
 }
 function renderGame(){
-  const gate=currentGate(),number=gameNumber(),practice=run.config.mode==='practice';
-  root.innerHTML=`<div class="game-shell">
-    <header class="hud"><div><span class="hud-label">${run.config.mode==='escape'?'残り時間':'経過時間'}</span><strong id="timer">${displayTime()}</strong></div>
-      <div class="hud-gate"><span class="hud-label">${practice?'練習':'認証ゲート'}</span><strong>GATE ${String(number).padStart(2,'0')}${practice?'':'/20'}</strong></div>
+  const gate=currentGate(),number=gameNumber(),practice=run.config.mode==='practice',tutorial=isTutorial();
+  root.innerHTML=`<div class="game-shell ${tutorial?'tutorial':''}">
+    <header class="hud"><div><span class="hud-label">${tutorial?'時間制限なし':run.config.mode==='escape'?'残り時間':'経過時間'}</span>${tutorial?'<strong>学習中</strong>':`<strong id="timer">${displayTime()}</strong>`}</div>
+      <div class="hud-gate"><span class="hud-label">${tutorial?'操作チュートリアル':practice?'練習':'認証ゲート'}</span><strong>${tutorial?'LESSON '+number+'/'+run.problems.length:'GATE '+String(number).padStart(2,'0')+(practice?'':'/20')}</strong></div>
       <div class="hud-actions">${b(config.audio?'音 ON':'音 OFF','audio','quiet')}${b('中断','leave','quiet')}</div>
-      <div class="progress" aria-label="20門の進捗">${Array.from({length:20},(_,i)=>`<i class="${i<run.progress()?'done':i===run.index?'current':''}"></i>`).join('')}</div>
+      <div class="progress" style="--progress-count:${tutorial?run.problems.length:20}" aria-label="${tutorial?'レッスンの進捗':'20門の進捗'}">${Array.from({length:tutorial?run.problems.length:20},(_,i)=>`<i class="${i<run.progress()?'done':i===run.index?'current':''}"></i>`).join('')}</div>
     </header>
-    <section class="scene-zone ${gate.multi?'dual':''}"><div class="scene-caption"><span>${areaNames[area(number)]}</span><span>${gate.multi?'二重ロック':'単一ロック'}</span></div>
-    <div id="sceneBox">${sceneHTML(number,gate.keys,gate.multi)}</div>
+    <section class="scene-zone ${gate.multi?'dual':''}"><div class="scene-caption"><span>${areaNames[area(sceneNumber())]}</span><span>${gate.multi?'二重ロック':'単一ロック'}</span></div>
+    <div id="sceneBox">${sceneHTML(sceneNumber(),gate.keys,gate.multi)}</div>
     ${run.phase==='countdown'?'<div id="countdown" class="countdown"></div>':''}</section>
+    ${tutorial?`<section class="tutorial-guide"><div class="tutorial-guide-top"><strong id="tutorialProgress">次の操作</strong>${b('このレッスンをやり直す','tutorial-reset','quiet')}</div><p id="tutorialText" aria-live="polite"></p></section>`:''}
     <section class="panel"><div class="panel-heading"><h2>${esc(gate.problem.label)}</h2><span id="authState">認証待機</span></div>
       <div id="selectionInfo" class="selection-info">ブロックを選択</div>
       <div id="notice" aria-live="polite" class="notice"></div><div id="cards"></div><div id="keys" class="keys"></div>
@@ -94,7 +105,7 @@ function renderGame(){
       <div class="assist">${b('範囲縮小','shrink')}${b('範囲拡張','enlarge')}${b('選択解除','clear')}${b('一手戻す','undo')}</div>
       <div class="operators">${b('左に移項','left','op blue')}${b('右に移項','right','op blue')}${b('カッコの分解','expand','op amber')}${b('カッコにまとめる','gather','op amber')}</div>
     </footer></div>`;
-  renderCards();updateControls();preload(number);
+  renderCards();updateControls();preload(sceneNumber());
   if(practice)notice(gate.multi?'カード全体を選択すると倍率・合成。左辺が単独変数なら代入できます。':'最上位の項や因数を選び、□を一つだけ残しましょう。');
 }
 function renderCards(){
@@ -109,7 +120,7 @@ function renderCards(){
   cards.querySelectorAll('.formula-scroll').forEach((el,i)=>{el.scrollLeft=old[i]??0;});
   if(selection)paintSelection(cards.querySelector(`[data-card="${selection.card}"]`),selection.value);
   root.querySelector('#keys').innerHTML=Object.entries(gate.keys).map(([v,key])=>`<button type="button" data-action="key" data-variable="${v}" class="key ${keySource===v?'chosen':''}" aria-label="${esc(formatEquation(key.eq))} のキー"><span>${v==='x'?'□':'△'} 認証キー</span><strong>${esc(format(key.expr))}</strong></button>`).join('');
-  root.querySelector('#sceneBox').innerHTML=sceneHTML(gameNumber(),gate.keys,gate.multi);
+  root.querySelector('#sceneBox').innerHTML=sceneHTML(sceneNumber(),gate.keys,gate.multi);
   root.querySelector('#authState').textContent=gate.solved?'認証完了':Object.keys(gate.keys).length?'1 / 2 認証':'認証待機';
 }
 function updateControls(){
@@ -125,13 +136,38 @@ function updateControls(){
   }
   const labels=selection?.value.ids.map(id=>selection.value.index.get(id).label)??[];
   root.querySelector('#selectionInfo').textContent=keySource?'キーを代入する未知数を選択':whole!==null?'条件式 '+letter(whole)+' を選択中':labels.length?'選択中　'+labels.join('、'):'ブロックを選択';
+  updateTutorial();
+}
+function updateTutorial(){
+  if(!isTutorial())return;
+  const gate=currentGate(),label=root.querySelector('#tutorialProgress'),text=root.querySelector('#tutorialText');
+  if(!label||!text)return;
+  root.querySelectorAll('.tutorial-target').forEach(el=>el.classList.remove('tutorial-target'));
+  if(run.phase!=='active'){
+    label.textContent='レッスン完了';text.textContent='認証できました。次のレッスンへ進みます。';return;
+  }
+  const guide=tutorialStep(gate);
+  if(!guide){
+    label.textContent='自由に変形中';text.textContent=gate.problem.explanation+' 迷ったら、一手戻すかレッスンをやり直してください。';return;
+  }
+  label.textContent=`操作 ${guide.index+1} / ${gate.problem.guide.length}`;
+  if(text.textContent!==guide.text)text.textContent=guide.text;
+  const cue=tutorialCue(gate,{selection:selection?{card:selection.card,ids:selection.value.ids}:null,whole,keySource});
+  if(!cue)return;
+  const mark=selector=>root.querySelectorAll(selector).forEach(el=>el.classList.add('tutorial-target'));
+  const card=cue.card===undefined?'':`[data-card="${cue.card}"] `;
+  if(cue.type==='action')mark(card+`[data-action="${cue.action}"]`);
+  else if(cue.type==='header')mark(card+'[data-action="card"]');
+  else if(cue.type==='blocks')cue.ids.forEach(id=>mark(card+`[data-block="${id}"]`));
+  else if(cue.type==='variable')mark(card+`.token.variable-${cue.variable}`);
+  else if(cue.type==='key')mark(`[data-action="key"][data-variable="${cue.variable}"]`);
 }
 function notice(message,error=false){
   const el=root.querySelector('#notice');if(!el)return;
   el.textContent=message;el.classList.toggle('error',error);
 }
 function showError(result){
-  notice(run.config.mode==='practice'?result.error:result.prompt?result.error:'その変形はできません。',!result.prompt);
+  notice(run.config.mode==='practice'||isTutorial()?result.error:result.prompt?result.error:'その変形はできません。',!result.prompt);
   if(!result.prompt){playSound('error');root.querySelectorAll('.block.selected,.equation-card.whole').forEach(el=>{el.classList.add('wrong');setTimeout(()=>el.classList.remove('wrong'),250);});}
 }
 function clearSelection(){selection=whole=keySource=null;}
@@ -234,6 +270,10 @@ function openCombine(source,target){
   showDialog('条件式を合成',letter(target)+' を置き換え、'+letter(source)+' は保持します。',[
     {label:'足す　'+letter(target)+'＋'+letter(source),fn:()=>cardAction('combine',source,target,'+')},
     {label:'引く　'+letter(target)+'−'+letter(source),fn:()=>cardAction('combine',source,target,'-')}]);
+  const expected=isTutorial()?tutorialStep(currentGate())?.action:null;
+  if(expected?.type==='combine'&&source===expected.source&&target===expected.target){
+    dialog.querySelector(`[data-value="${expected.op==='+'?0:1}"]`)?.classList.add('tutorial-target');
+  }
 }
 function openSubstitution(source,target,variable){
   commitSelection();if(run.phase!=='active')return;
@@ -313,7 +353,12 @@ function resultHTML(record,info){
 function finish(){
   if(screen!=='game')return;
   cancelAnimationFrame(frame);clearTimeout(outcomeTimer);stopHold();dialog.close();
-  const record=run.record(),info=saveEscape(record);
+  const record=run.record();
+  if(isTutorial()){
+    const success=record.outcome==='success',total=run.problems.length;run=null;screen='result';
+    root.innerHTML=`<section class="result-page ${success?'success':'failure'}"><div class="result-art"><img src="${image(success?'bg_escape':'bg_corridor')}" alt=""><div><span class="kicker">TUTORIAL</span><h1>${success?'チュートリアル完了':'レッスン終了'}</h1><p>${record.reached} / ${total} レッスン</p></div></div><div class="report"><p>${success?total+'つの操作レッスンを完了しました。本編で20門の脱出に挑戦できます。':'チュートリアルは何度でもやり直せます。'}</p><div class="result-buttons">${b('本編のモード選択へ','home','primary')}${b('チュートリアルをもう一度','tutorial','quiet')}</div></div></section>`;return;
+  }
+  const info=saveEscape(record);
   if(record.outcome==='failed')playSound('fail');
   lastSeed=record.seed;screen='result';root.innerHTML=resultHTML(record,info);run=null;
 }
@@ -333,6 +378,10 @@ document.addEventListener('click',event=>{
   if(action==='dialog-cancel'){dialog.close();menu=null;return;}
   if(action==='dialog-choice'){const choice=menu?.[Number(value)];dialog.close();menu=null;choice?.fn();return;}
   if(action==='home'){home();return;}
+  if(action==='tutorial'){startTutorial();return;}
+  if(action==='tutorial-reset'&&active()&&isTutorial()){
+    run.restartLesson();clearSelection();renderGame();notice('レッスンを最初からやり直します。');return;
+  }
   if(action==='mode'){config.mode=value;persist();home();return;}
   if(action==='audio'){config.audio=!config.audio;persist();target.textContent=(screen==='game'?'音 ':'音声 ')+(config.audio?'ON':'OFF');return;}
   if(action==='start'){start();return;}
@@ -342,7 +391,7 @@ document.addEventListener('click',event=>{
     screen='result';root.innerHTML=resultHTML(record,{});}return;}
   if(action==='replay'||action==='new-seed'){config.seedMode=action==='replay'?'replay':'random';start();return;}
   if(action==='help'){showDialog('操作ガイド','□・△、項、因数をタップ。移項・分解・まとめで左辺を未知数だけにします。二条件ではカード見出しを選ぶと倍率を変更でき、別カードに重ねて合成できます。完成キーまたは左辺が未知数だけの条件式を、別カードの対応する未知数に代入できます。',[{label:'閉じる',fn:()=>{}}]);return;}
-  if(action==='leave'){showDialog('ミッションを中断','到達した門までの成績を保存します。',[{label:'中断する',fn:()=>{run.abort();finish();}}]);return;}
+  if(action==='leave'){showDialog(isTutorial()?'レッスンを終了':'ミッションを中断',isTutorial()?'チュートリアルはタイトルから何度でもやり直せます。':'到達した門までの成績を保存します。',[{label:'中断する',fn:()=>{run.abort();finish();}}]);return;}
   if(!active())return;
   const card=Number(target.closest('[data-card]')?.dataset.card);
   if(pick){selectBlock(card,pick);return;}

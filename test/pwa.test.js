@@ -63,7 +63,7 @@ test('サービスワーカーがサブディレクトリをキャッシュし�
   const style = html.match(/href="\.\/(escape\/escape\.css\?[^"]+)"/)[1];
   const app = await readFile(new URL(script, base), 'utf8');
   assert.doesNotMatch(app,/nakama-sdk|integration\/adapter|api\/v1\/game/);
-  for (const asset of [script, style, 'escape/course.js', 'assets/web/bg_final.webp']) {
+  for (const asset of [script, style, 'escape/course.js', 'escape/tutorial.js', 'assets/web/bg_final.webp']) {
     assert.equal((await run('fetch', { url: scope + asset, method: 'GET' })).url, scope + asset);
   }
   const manifest = JSON.parse(await readFile(new URL('manifest.webmanifest', base), 'utf8'));

@@ -1,6 +1,6 @@
 const scope = new URL(self.registration.scope);
 const prefix = `gyakusan:${scope.pathname}:`;
-const release = '1.0.6';
+const release = '1.0.7';
 const cacheName = prefix + release;
 const entry = 'escape/app.js?v=' + release;
 const files = [
@@ -8,7 +8,7 @@ const files = [
   entry, 'src/ast.js', 'src/math.js', 'src/selection.js', 'src/transform.js',
   'src/problems.js', 'src/session.js', 'src/storage.js', 'src/render.js', 'src/animation.js',
   'escape.html',
-  'escape/algebra.js', 'escape/gate.js', 'escape/course.js', 'escape/run.js', 'escape/scene.js',
+  'escape/algebra.js', 'escape/gate.js', 'escape/course.js', 'escape/run.js', 'escape/scene.js', 'escape/tutorial.js',
   'assets/web/bg_corridor.webp', 'assets/web/bg_lab.webp', 'assets/web/bg_reactor.webp',
   'assets/web/bg_final.webp', 'assets/web/bg_escape.webp', 'assets/web/door_leaf.webp',
   'assets/web/boss_leaf.webp', 'assets/web/lock_module.webp', 'assets/web/key_cartridge.webp'
