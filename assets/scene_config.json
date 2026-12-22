@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "coordinateSystem": "percent of complete 3:2 source background, x/y/width/height",
+  "assetBase": "assets/web/",
+  "scenes": {
+    "corridor": {"background": "bg_corridor.webp", "gates": [1,8], "openingRectPct":[27.3,14.6,45.4,72.1],"leaf":"door_leaf.webp"},
+    "lab": {"background":"bg_lab.webp","gates":[9,12],"openingRectPct":[27.1,11.7,45.8,70.8],"leaf":"door_leaf.webp"},
+    "reactor":{"background":"bg_reactor.webp","gates":[13,19],"openingRectPct":[27.0,14.6,46.0,68.5],"leaf":"door_leaf.webp"},
+    "final":{"background":"bg_final.webp","gates":[20,20],"openingRectPct":[29.6,21.4,41.0,61.7],"leaf":"boss_leaf.webp"},
+    "escape":{"background":"bg_escape.webp","success":true}
+  },
+  "leafImageFitPct": {
+    "door_leaf.webp":{"width":124.25,"height":103.36,"left":-11.48,"top":-1.71},
+    "boss_leaf.webp":{"width":116.1,"height":102.78,"left":-7.85,"top":-1.16}
+  },
+  "lock":"lock_module.webp",
+  "key":"key_cartridge.webp",
+  "keyWindowRectPct":[18,27,71,46],
+  "notes":"Initial approximate placement tuned from original image inspection, verify actual rendered alignment and adjust. Mirror right leaf and clip moving leaves to portal. Use DOM for actual puzzle text."
+}

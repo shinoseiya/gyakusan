@@ -4,7 +4,7 @@ import { categories, difficulty, fixedSeed, makeCourse, makePractice, practiceCa
 import { escapeHTML as esc, formulaHTML, paintSelection } from './render.js';
 import { formatTime, Session } from './session.js';
 import { best, history, save } from './storage.js';
-import { createNakamaIntegration, hasBbsLaunch } from '../integration/adapter.js?v=1.0.4';
+import { createNakamaIntegration, hasBbsLaunch } from '../integration/adapter.js?v=1.0.5';
 
 const main = document.querySelector('#main');
 const modal = document.querySelector('#dialog');
@@ -54,7 +54,7 @@ function home(focus = false) {
   const practice = config.mode === 'practice';
   const courseKey = config.course === 'fixed' ? 'fixed' : config.course === 'random' ? 'random' : `seed:${config.seed.trim()}`;
   const record = best(history(), config.level, courseKey);
-  main.innerHTML = `<section class="hero">
+  main.innerHTML = `${bbsReturn ? '' : '<a class="escape-entry" href="./escape.html"><span>EQUATION ESCAPE<strong>数式迷宮からの脱出</strong></span><b>20門に挑戦</b></a>'}<section class="hero">
     <h1 tabindex="-1">式を動かして、<br><em>□をひとりに。</em></h1>
     <p>ブロックを選んで等号の向こうへ。式の形で解く、逆算パズル。</p>
     <div class="demo paper" aria-label="例。□＋5＝20 から □＝20−5 へ">

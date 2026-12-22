@@ -34,6 +34,10 @@ h3 { font-size: 1rem; }
 .link:hover { color: var(--ink); }
 .foot { display: flex; justify-content: space-between; gap: 16px; padding: 19px 0 max(22px, env(safe-area-inset-bottom)); font-size: .8rem; color: var(--muted); border-top: 1px solid var(--line); margin-top: 40px; }
 .hero { padding: 46px 0 33px; }
+.escape-entry { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:16px; border:1px solid #426675; border-radius:10px; padding:15px; color:#b8eaf4; background:linear-gradient(90deg,#0d2332ee,#0d2332a0),url('./assets/web/bg_corridor.webp') center/cover; text-decoration:none; }
+.escape-entry span { font-size:.74rem; font-weight:800; }
+.escape-entry strong { display:block; font-size:1rem; color:#edfaff; }
+.escape-entry b { padding:8px; border:1px solid #8ce6f5; border-radius:6px; font-size:.84rem; }
 .hero h1 em { font-style: normal; color: var(--acid); }
 .hero p { color: var(--muted); margin-top: 13px; line-height: 1.7; }
 .demo { margin-top: 26px; display: grid; grid-template-columns: 1fr min-content 1fr; gap: 16px; align-items: center; padding: 25px 22px; min-height: 119px; }

@@ -1,7 +1,9 @@
 let nextId = 0;
 const make = (kind, props = {}) => ({ kind, id: String(++nextId), ...props });
 export const number = (value, identity = false) => make('number', { value, identity });
-export const unknown = () => make('unknown');
+export const unknown = (variable = 'x') => make('unknown', { variable });
+export const variableOf = node => node.variable ?? 'x';
+export const variableSymbol = node => variableOf(node) === 'y' ? '△' : '□';
 export const group = inner => make('group', { inner });
 export const unit = (node, op = '+') => ({ node, op });
 export const sum = parts => {
@@ -43,7 +45,7 @@ export function prefix(kind, op, index) {
   return index === 0 && (op === '+' || op === '*') ? '' : (symbols[op] ?? '');
 }
 export function format(node) {
-  if (node.kind === 'unknown') return '□';
+  if (node.kind === 'unknown') return variableSymbol(node);
   if (node.kind === 'number') return String(node.value);
   if (node.kind === 'group') return `(${format(node.inner)})`;
   const leading = node.kind === 'product' && node.parts[0].op === '/' ? '1' : '';
@@ -56,7 +58,7 @@ export const formatEquation = eq => `${format(eq.left)}＝${format(eq.right)}`;
 export function structuralKey(node) {
   if (node.kind === 'group') return structuralKey(node.inner);
   if (node.kind === 'number') return String(node.value);
-  if (node.kind === 'unknown') return 'x';
+  if (node.kind === 'unknown') return variableOf(node);
   return `${node.kind}[${node.parts.map(({op, node: child}) => op + structuralKey(child)).join(',')}]`;
 }
 export function visit(node, fn) {
@@ -94,7 +96,7 @@ export function parseEquation(input) {
       if (source[index++] !== ')') throw new SyntaxError('閉じカッコが必要です');
       return group(inner);
     }
-    if (peek() === '□') { index++; return unknown(); }
+    if (peek() === '□' || peek() === '△') { return unknown(source[index++] === '△' ? 'y' : 'x'); }
     const digits = /^\d+/.exec(source.slice(index))?.[0];
     if (!digits || !Number.isSafeInteger(Number(digits))) throw new SyntaxError('整数、□、またはカッコが必要です');
     index += digits.length;

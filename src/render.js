@@ -1,10 +1,10 @@
-import { children, decorate, formatEquation, prefix } from './ast.js';
+import { children, decorate, formatEquation, prefix, variableOf, variableSymbol } from './ast.js';
 
 export function escapeHTML(value) {
   return String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
 
-export function formulaHTML(eq) {
+export function formulaHTML(eq, formulaId = 'formula') {
   function render(node, parent = '', op = '', i = 0) {
     const sign = prefix(parent, op, i);
     const token = (text, options = '') => `<button type="button" class="token ${options}" data-pick="${node.id}">${text}</button>`;
@@ -16,10 +16,10 @@ export function formulaHTML(eq) {
       const leading = node.kind === 'product' && children(node)[0].op === '/' ? '1' : '';
       if (decorate(node, parent, op, i)) content = token(sign + '(', 'edge') + leading + chain + token(')', 'edge');
       else content = (sign ? `<span aria-hidden="true">${sign}</span>` : '') + leading + chain;
-    } else content = token(sign + (node.kind === 'unknown' ? '□' : node.value), node.kind === 'unknown' ? 'unknown' : '');
+    } else content = token(sign + (node.kind === 'unknown' ? variableSymbol(node) : node.value), node.kind === 'unknown' ? 'unknown variable-' + variableOf(node) : '');
     return `<span class="block" data-block="${node.id}">${content}</span>`;
   }
-  return `<div class="formula ${formatEquation(eq).length > 23 ? 'dense' : ''}" id="formula" role="group" aria-label="${escapeHTML(formatEquation(eq))}">
+  return `<div class="formula ${formatEquation(eq).length > 23 ? 'dense' : ''}" id="${formulaId}" role="group" aria-label="${escapeHTML(formatEquation(eq))}">
     <span class="block" data-block="left">${render(eq.left)}</span>
     <button class="equals" type="button" data-action="swap" aria-label="等号。左辺と右辺を入れ替える">＝</button>
     <span class="block" data-block="right">${render(eq.right)}</span>
