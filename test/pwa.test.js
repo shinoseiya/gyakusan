@@ -54,19 +54,20 @@ test('サービスワーカーがサブディレクトリをキャッシュし�
   assert.equal((await run('fetch', { url: scope, mode: 'navigate', method: 'GET' })).url, scope + 'index.html');
   assert.equal((await run('fetch', { url: scope + 'index.html', mode: 'navigate', method: 'GET' })).url, scope + 'index.html');
   const registration = new URL('integration/game.json', scope).href;
-  assert.equal((await run('fetch', { url: registration, mode: 'navigate', method: 'GET' })).url, registration);
+  assert.equal(run('fetch', { url: registration, mode: 'navigate', method: 'GET' }), undefined);
+  assert.equal(run('fetch', { url: scope+'integration/nakama-sdk.js', method: 'GET' }), undefined);
   assert.equal(run('fetch', { url: scope + 'unknown', mode: 'navigate', method: 'GET' }), undefined);
   assert.equal((await run('fetch', { url: scope + 'escape.html', mode: 'navigate', method: 'GET' })).url, scope + 'escape.html');
   const html = await readFile(new URL('index.html', base), 'utf8');
-  const script = html.match(/src="\.\/(src\/app\.js\?[^"]+)"/)[1];
-  const style = html.match(/href="\.\/(style\.css\?[^"]+)"/)[1];
+  const script = html.match(/src="\.\/(escape\/app\.js\?[^"]+)"/)[1];
+  const style = html.match(/href="\.\/(escape\/escape\.css\?[^"]+)"/)[1];
   const app = await readFile(new URL(script, base), 'utf8');
-  const adapter = app.match(/\.\.\/(integration\/adapter\.js\?[^']+)'/)[1];
-  for (const asset of [script, style, adapter, 'integration/nakama-sdk.js']) {
+  assert.doesNotMatch(app,/nakama-sdk|integration\/adapter|api\/v1\/game/);
+  for (const asset of [script, style, 'escape/course.js', 'assets/web/bg_final.webp']) {
     assert.equal((await run('fetch', { url: scope + asset, method: 'GET' })).url, scope + asset);
   }
   const manifest = JSON.parse(await readFile(new URL('manifest.webmanifest', base), 'utf8'));
-  assert.equal(new URL(manifest.start_url, scope).href, scope+'escape.html');
+  assert.equal(new URL(manifest.start_url, scope).href, scope);
   for (const icon of manifest.icons) {
     const file = await readFile(new URL(icon.src, base));
     assert.equal(file.readUInt32BE(16) + 'x' + file.readUInt32BE(20), icon.sizes);

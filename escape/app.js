@@ -11,6 +11,12 @@ import { rules } from './gate.js';
 import { sceneHTML, image, preload, sound } from './scene.js';
 
 const root=document.querySelector('#escapeApp'), dialog=document.querySelector('#choiceDialog');
+function isLegacyLaunch(hash){
+  const params=new URLSearchParams(hash.slice(1));
+  return ['bbs','session_id','ticket'].some(key=>params.has(key));
+}
+const previousBbsLaunch=isLegacyLaunch(location.hash);
+if(previousBbsLaunch)window.history.replaceState(window.history.state,'',location.pathname+location.search);
 let config={mode:'escape',level:'medium',time:'normal',seedMode:'fixed',type:'sumdiff',audio:true,volume:.5,profile:'standard'};
 try{
   const stored=JSON.parse(localStorage.getItem('equation-escape.settings.v1')||'null');
@@ -35,11 +41,12 @@ function home(){
   cancelAnimationFrame(frame);clearTimeout(outcomeTimer);stopHold();
   screen='home';run=null;selection=whole=keySource=null;busy=false;
   root.innerHTML=`<div class="landing">
-    <header class="landing-header"><a href="./index.html">数式トレーニング</a>${b(config.audio?'音声 ON':'音声 OFF','audio','quiet')}</header>
+    <header class="landing-header">${b('遊びかた','help','quiet')}${b(config.audio?'音声 ON':'音声 OFF','audio','quiet')}</header>
     <section class="hero-scene"><img src="${image('bg_corridor')}" alt="地下施設への入口">
       <div class="hero-content"><p class="kicker">地下研究施設・緊急脱出</p><h1>EQUATION<br><em>ESCAPE</em></h1><p>数式迷宮からの脱出</p><div class="hero-rule">20の門を、数式変形で開錠せよ。</div></div>
     </section>
     <section class="setup">
+      ${previousBbsLaunch?'<p class="standalone-note" role="status">現在、なかまひろばとの連携は停止中です。ゲーム内でのプレイ記録は端末に保存されます。</p>':''}
       <div class="mode-tabs">${Object.entries(modeLabels).map(([k,v])=>b(v,'mode','mode '+(config.mode===k?'chosen':''),`data-value="${k}" aria-pressed="${config.mode===k}"`)).join('')}</div>
       <div class="settings">
         ${selectOptions('数学難度','level',levels)}
@@ -48,7 +55,7 @@ function home(){
         ${selectOptions('音量','volume',{'0.25':'小','0.5':'中','1':'大'})}
       </div>
       ${b(config.mode==='practice'?'練習を開始':'施設に侵入する','start','primary launch')}
-      <div class="landing-links">${b('プレイ履歴','history','quiet')}${b('操作ガイド','help','quiet')}</div>
+      ${b('プレイ履歴','history','quiet')}
       <details class="advanced-settings"><summary>演出の設定</summary>${selectOptions('変形・開扉速度','profile',{standard:'標準',slow:'ゆっくり'})}</details>
     </section></div>`;
 }
@@ -400,6 +407,9 @@ window.addEventListener('pagehide',()=>{
     if(['active','opening','countdown'].includes(run.phase))run.abort();
     finish();
   }
+});
+window.addEventListener('hashchange',()=>{
+  if(isLegacyLaunch(location.hash))location.reload();
 });
 home();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'}).catch(()=>{});

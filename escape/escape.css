@@ -16,6 +16,7 @@ a{color:var(--cyan);text-decoration:none;font-weight:700}h1,h2,p{margin:0}img{di
 .hero-content p:not(.kicker){font-size:1rem;font-weight:850;letter-spacing:.08em}
 .hero-rule{margin-top:28px;font-size:.88rem;color:#e0edf2}
 .setup{background:var(--plane);border:1px solid var(--line);border-radius:10px;margin-top:14px;padding:14px;display:grid;gap:14px}
+.standalone-note{font-size:.85rem;line-height:1.5;color:var(--amber)}
 .mode-tabs{display:grid;grid-template-columns:1fr 1fr .55fr;gap:6px}.mode{font-size:.83rem;padding:6px 3px;color:#b5c8d1;background:#12222d}.chosen{border-color:var(--cyan);outline:1px solid var(--cyan);color:#e5fcff;background:#23444e}
 .settings{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:5px;min-width:0}.field span{font-size:.8rem;color:#aec4cc;font-weight:750}.field select{min-height:45px;width:100%;padding:7px;background:#152630;border:1px solid #45616d;border-radius:7px}
 .primary{background:var(--cyan);border-color:var(--cyan);color:#102731;box-shadow:inset 0 -3px #46809170;font-weight:900}.launch{min-height:58px;font-size:1.12rem}.quiet{background:#182c36;color:#d3e1e6}.landing-links{display:grid;grid-template-columns:1fr 1fr;gap:8px}

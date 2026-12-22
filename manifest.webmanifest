@@ -4,7 +4,7 @@
   "short_name": "数式迷宮",
   "lang": "ja",
   "description": "数式を変形し、20の門を開錠する脱出ゲーム。",
-  "start_url": "./escape.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#101822",
